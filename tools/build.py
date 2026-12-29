@@ -16,6 +16,8 @@ RUNTIME = (
 DOCS = ("README.md", "CREDITS.md")
 SOURCE = (
     "assets/screenshots/home.png", "assets/screenshots/reader.png", "assets/screenshots/saved.png",
+    "assets/screenshots/tools.png", "assets/screenshots/welcome.png", "assets/screenshots/demo.png",
+    "assets/screenshots/options.png", "assets/screenshots/connect.png", "assets/screenshots/preferences.png",
     ".gitignore", "LICENSE.txt", "tools/build.py", "tests/run.py", "PLAN.md",
     "tests/stubs.lua", "tests/scenarios.lua", "tests/jobs.lua", "tests/requirements.txt",
 )
