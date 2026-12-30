@@ -51,7 +51,7 @@ function Media.clear(db)
     db:clearPreviews()
 end
 
-local function load(api, key)
+function Media.load(api, key)
     local bytes = api:downloadData(key)
     if bytes and Native.imageType(bytes) then
         return bytes
@@ -70,6 +70,7 @@ end
 function Media.schedule(feed)
     if
         feed.closed
+        or feed.gallery
         or feed.dragStart
         or feed.opening
         or feed.pictureJob
@@ -81,7 +82,7 @@ function Media.schedule(feed)
     end
     local function start()
         feed.pictureTimer = nil
-        if feed.closed or feed.dragStart or feed.opening then
+        if feed.closed or feed.gallery or feed.dragStart or feed.opening then
             return
         end
         local api = feed.owner.api
@@ -91,9 +92,7 @@ function Media.schedule(feed)
                 return
             end
             local db = feed.owner.db
-            local ok, data = pcall(db.preview, db, key)
-            if ok and data and Native.imageType(data) then
-                remember(key, data)
+            if Media.cached(db, key) then
                 row.revision = (row.revision or 0) + 1
                 feed:refreshRow(row)
                 return
@@ -104,7 +103,7 @@ function Media.schedule(feed)
             local job = {}
             feed.pictureJob = job
             job.work = function()
-                return load(api, key)
+                return Media.load(api, key)
             end
             job.done = function(bytes)
                 feed.pictureJob = nil
@@ -114,9 +113,8 @@ function Media.schedule(feed)
                 if not bytes then
                     feed.attempted[key] = true
                 else
-                    pcall(db.storePreview, db, key, bytes)
+                    Media.store(db, key, bytes)
                 end
-                remember(key, bytes)
                 if feed.visible[row] then
                     row.revision = (row.revision or 0) + 1
                     feed:refreshRow(row)
@@ -157,8 +155,8 @@ function Media.paint(canvas, url, avatar, x, y, w, h)
     if not bytes then
         return false
     end
-    local ok, img = pcall(decode, bytes)
-    if not ok or not img then
+    local img = Media.decode(bytes)
+    if not img then
         return false
     end
     local success = pcall(function()
@@ -179,6 +177,30 @@ function Media.paint(canvas, url, avatar, x, y, w, h)
     end
     return success
 end
+-- Only compressed previews are shared between the gallery and the feed.
+function Media.cached(db, key)
+    if cache[key] then
+        return cache[key]
+    end
+    local ok, bytes = pcall(db.preview, db, key)
+    if ok and bytes and Native.imageType(bytes) then
+        remember(key, bytes)
+        return bytes
+    end
+end
+
+function Media.store(db, key, bytes)
+    remember(key, bytes)
+    pcall(db.storePreview, db, key, bytes)
+end
+
+function Media.decode(bytes)
+    local ok, img = pcall(decode, bytes)
+    if ok then
+        return img
+    end
+end
+
 function Media.view(feed, url, title, failed)
     local key = Media.url(url, 900)
     if not key or feed.viewerJob then
@@ -191,9 +213,8 @@ function Media.view(feed, url, title, failed)
         if not bytes then
             return failed()
         end
-        remember(key, bytes)
-        local ok, img = pcall(decode, bytes)
-        if not ok or not img then
+        local img = Media.decode(bytes)
+        if not img then
             return failed()
         end
         UI:show(require("ui/widget/imageviewer"):new({
@@ -204,12 +225,9 @@ function Media.view(feed, url, title, failed)
             image_disposable = true,
         }))
     end
-    if cache[key] then
-        return show(cache[key])
-    end
     local db = feed.owner.db
-    local ok, stored = pcall(db.preview, db, key)
-    if ok and stored and Native.imageType(stored) then
+    local stored = Media.cached(db, key)
+    if stored then
         return show(stored)
     end
     if not feed.owner:online() then
@@ -220,10 +238,13 @@ function Media.view(feed, url, title, failed)
     feed.viewerJob = {
         priority = true,
         work = function()
-            return load(api, key)
+            return Media.load(api, key)
         end,
         done = function(bytes)
             feed.viewerJob = nil
+            if bytes then
+                Media.store(db, key, bytes)
+            end
             show(bytes)
         end,
     }

@@ -851,6 +851,9 @@ function Substack:onSuspend()
 end
 
 function Substack:cancelList(feed)
+    if feed.gallery then
+        UIManager:close(feed.gallery)
+    end
     Media.cancel(feed)
     Jobs.cancel(feed.bookmarkJob)
     feed.bookmarkJob = nil
@@ -1765,28 +1768,16 @@ function Substack:action(feed, row, action)
 end
 
 function Substack:photo(feed, row, index)
-    local function show(n)
-        Media.view(feed, row.photos[n], row.byline ~= "" and row.byline or row.publication, function()
-            message(_("Image unavailable. Check Wi-Fi and try again."))
-        end)
+    if feed.closed or feed.opening or feed.handoff or feed.gallery or feed.viewerJob then
+        return
     end
-    if #row.photos <= 2 then
-        return show(index)
+    local title = row.byline and row.byline ~= "" and row.byline or row.publication
+    if #row.photos > 1 then
+        return require("substackapp_gallery").open(feed, row, index, title)
     end
-    local dialog, buttons = nil, {}
-    for i = 1, #row.photos do
-        local r = math.ceil(i / 3)
-        buttons[r] = buttons[r] or {}
-        table.insert(buttons[r], {
-            text = _("Photo") .. " " .. i,
-            callback = function()
-                UIManager:close(dialog)
-                show(i)
-            end,
-        })
-    end
-    dialog = Dialog:new({ title = _("Photos"), modal = true, buttons = buttons })
-    UIManager:show(dialog)
+    Media.view(feed, row.photos[index], title, function()
+        message(_("Image unavailable. Check Wi-Fi and try again."))
+    end)
 end
 
 function Substack:openPost(feed, row)

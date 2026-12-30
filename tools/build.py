@@ -11,10 +11,11 @@ RUNTIME = (
     "_meta.lua", "main.lua", "substackapp_api.lua", "substackapp_client.lua",
     "substackapp_bookmarks.lua", "substackapp_db.lua", "substackapp_feed.lua", "substackapp_native.lua", "substackapp_utils.lua",
     "substackapp_history.lua", "substackapp_qr.lua",
-    "substackapp_media.lua", "substackapp_social.lua", "substackapp_home.lua", "substackapp_demo.lua", "substackapp_jobs.lua", "LICENSE.txt",
+    "substackapp_gallery.lua", "substackapp_media.lua", "substackapp_social.lua", "substackapp_home.lua", "substackapp_demo.lua", "substackapp_jobs.lua", "LICENSE.txt",
 )
 DOCS = ("README.md", "CREDITS.md")
 SOURCE = (
+    "assets/screenshots/gallery-feed.png", "assets/screenshots/gallery-first.png", "assets/screenshots/gallery-fourth.png",
     "assets/screenshots/home.png", "assets/screenshots/reader.png", "assets/screenshots/saved.png",
     "assets/screenshots/tools.png", "assets/screenshots/welcome.png", "assets/screenshots/demo.png",
     "assets/screenshots/options.png", "assets/screenshots/connect.png", "assets/screenshots/preferences.png",

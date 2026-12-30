@@ -236,7 +236,7 @@ m["ui/font"] = {
         return { size = s * S }
     end,
 }
-bb = { COLOR_BLACK = 0, COLOR_WHITE = 255, COLOR_DARK_GRAY = 60, COLOR_LIGHT_GRAY = 180 }
+bb = { TYPE_BB8 = 1, COLOR_BLACK = 0, COLOR_WHITE = 255, COLOR_DARK_GRAY = 60, COLOR_LIGHT_GRAY = 180 }
 bb.paintRect = function(_, x, y, w, h)
     assert(x >= -1 and y >= -1 and x + w <= W + 1 and y + h <= H + 1 and h > 0 and w > 0)
 end
@@ -353,7 +353,63 @@ m["socket.http"] = {
     end,
 }
 m["ui/widget/textviewer"] = Widget
-m["ui/widget/imageviewer"] = Widget
+-- Match KOReader's lazy list contract. Disposable images must be
+-- released exactly once, including a loading frame replaced by a reply.
+local Viewer = Widget:extend({ scale_factor = 0 })
+function Viewer:init()
+    if not self.image[1] then
+        return
+    end
+    self._images_list = self.image
+    self._images_list_cur = 1
+    self.image = self._images_list[1]()
+    self.main_frame, self.region = {}, {}
+    self.title_bar = {
+        setTitle = function(_, text)
+            self.title = text
+        end,
+    }
+    self.progress_bar = {
+        setPercentage = function(_, percent)
+            self.percent = percent
+        end,
+    }
+end
+function Viewer:update() end
+function Viewer:switchToImageNum(i)
+    if self._images_list.image_disposable then
+        self.image:free()
+    end
+    self._images_list_cur = i
+    self.image = self._images_list[i]()
+    if not self.images_keep_pan_and_zoom then
+        self.scale_factor = 0
+    end
+    self:update()
+end
+function Viewer:onShowNextImage()
+    if self._images_list_cur < #self._images_list then
+        self:switchToImageNum(self._images_list_cur + 1)
+    end
+end
+function Viewer:onShowPrevImage()
+    if self._images_list_cur > 1 then
+        self:switchToImageNum(self._images_list_cur - 1)
+    end
+end
+function Viewer:onSwipe(_, ges)
+    self.panned = ges.direction
+    return true
+end
+function Viewer:onCloseWidget()
+    if self._images_list then
+        assert(self.main_frame.dimen)
+        if self._images_list.image_disposable then
+            self.image:free()
+        end
+    end
+end
+m["ui/widget/imageviewer"] = Viewer
 m.ltn12 = {
     source = {
         string = function(payload)

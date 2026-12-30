@@ -739,6 +739,81 @@ assert(media.paint(canvas, note.photos[1], false, 10, 10, 480, 320) and draws ==
 tap(70, card.photoY + 30)
 assert(shown.image == mock)
 ui:close(shown)
+do
+    local original, offset = note.photos, feed.offset
+    local photos = { original[1] }
+    for n = 2, 7 do
+        photos[n] = "https://substackcdn.com/" .. n .. ".png"
+    end
+    note.photos = photos
+    note.revision = (note.revision or 0) + 1
+    feed:paintTo(bb, 0, 0)
+    local y = feed:tile(1).photoY + 30
+    local jobs = require("substackapp_jobs")
+    local submit = jobs.submit
+    local queue = {}
+    jobs.submit = function(job)
+        queue[#queue + 1] = job
+    end
+    tap(70, y)
+    local gallery = assert(feed.gallery)
+    assert(shown == gallery and gallery.image == mock and gallery.percent == 0)
+    local function swipe(direction, index)
+        assert(gallery:onSwipe(nil, { direction = direction }))
+        assert(shown == gallery and gallery._images_list_cur == index)
+        assert(gallery.title_text:find(index .. " / 7", 1, true) == 1)
+    end
+    swipe("east", 1)
+    assert(#queue == 1 and queue[1].key == photos[2])
+    swipe("west", 2)
+    assert(#queue == 1 and gallery.waiting == photos[2])
+    local loading = gallery.image
+    swipe("west", 3)
+    assert(queue[1].cancelled and loading.freed)
+    queue[1].done(png)
+    assert(gallery.waiting == photos[3] and gallery.image ~= mock)
+    queue[2].done(nil)
+    assert(not gallery.waiting and gallery.image ~= mock)
+    for n = 4, 7 do
+        swipe("west", n)
+        assert(#queue == n - 1 and queue[n - 1].key == photos[n])
+        queue[n - 1].done(png)
+        assert(gallery.image == mock and not gallery.waiting and social.db:preview(photos[n]) == png)
+    end
+    swipe("west", 7)
+    gallery.scale_factor = 2
+    swipe("east", 7)
+    assert(gallery.panned == "east")
+    gallery:onShowPrevImage()
+    assert(gallery._images_list_cur == 6 and gallery.scale_factor == 0)
+    swipe("east", 5)
+    swipe("east", 4)
+    swipe("east", 3)
+    local late = gallery.job
+    ui:close(gallery)
+    assert(late.cancelled and not feed.gallery and feed.offset == offset)
+    late.done(png)
+    assert(shown == feed and not social.db:preview(photos[3]))
+    jobs.submit = submit
+    online = false
+    tap(W - 70, y)
+    gallery = assert(feed.gallery)
+    assert(gallery._images_list_cur == 2 and gallery.percent == 1 / 6 and not gallery.waiting)
+    swipe("east", 1)
+    assert(gallery.image == mock)
+    swipe("west", 2)
+    swipe("west", 3)
+    swipe("west", 4)
+    assert(gallery.image == mock)
+    social:onSuspend()
+    assert(not feed.gallery and shown == feed and feed.offset == offset)
+    online = true
+    note.photos = original
+    note.revision = note.revision + 1
+    print(
+        "PASS  Seven-photo gallery, direct thumbnail entry, swipe bounds, zoom, prefetch, failure, stale results, offline and suspend"
+    )
+end
 social:handleArticle(feed, note, true)
 assert(note.cached and social.db:getPost("note_123") and #social.db:getImagesForPost("note_123") == 1)
 online = false
